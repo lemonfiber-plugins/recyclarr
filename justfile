@@ -1,4 +1,4 @@
-# Task runner for lemonfiber/plugin-recyclarr. `just` with no argument lists these.
+# Task runner for lemonfiber-plugins/recyclarr. `just` with no argument lists these.
 default:
     @just --list
 
