@@ -27,6 +27,7 @@ use lemonfiber_ports::media::Kind;
 use lemonfiber_ports::service::{
     Applied, Catalogued, Edited, Failure, Intended, Profiled, Reapplied, Syncing,
 };
+use lemonfiber_ports::Instant;
 use sha2::{Digest as _, Sha256};
 
 use self::catalogue::{resolved, Guide};
@@ -387,19 +388,22 @@ impl Recyclarr {
         Ok(())
     }
 
-    /// When Recyclarr last synced the quality profiles of the curator at `base_url`, in
-    /// whole Unix seconds, or none where it never has.
-    async fn ran(&self, which: Kind, base_url: &str) -> Result<Option<i64>, Failure> {
+    /// When Recyclarr last synced the quality profiles of the curator at `base_url`, or none
+    /// where it never has.
+    async fn ran(&self, which: Kind, base_url: &str) -> Result<Option<Instant>, Failure> {
         let name = state_name(base_url);
         let state = beneath(
             Shared::at(&self.directory),
             [STATE, section(which), name.as_str()],
         )
         .map_err(unshared)?;
-        state
+        let modified = state
             .modified(&SharedName::new(PROFILES_SYNCED).map_err(unshared)?)
             .await
-            .map_err(unshared)
+            .map_err(unshared)?;
+        Ok(modified
+            .and_then(|seconds| u64::try_from(seconds).ok())
+            .map(Instant::from_seconds))
     }
 }
 

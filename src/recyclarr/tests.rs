@@ -451,7 +451,7 @@ async fn intended_is_what_the_guides_give_the_presets_include_and_when_the_sync_
     .and_then(|held| held.modified())
     .ok()
     .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-    .and_then(|since| i64::try_from(since.as_secs()).ok());
+    .map(|since| lemonfiber_ports::Instant::from_seconds(since.as_secs()));
 
     let ran = recyclarr.intended(&asked).await;
 
