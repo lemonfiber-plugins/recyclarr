@@ -7,5 +7,6 @@
 
 requirement = [
   { id = "ARCH-R476", state = "partial", evidence = ["src/recyclarr.rs::intended", "src/recyclarr/catalogue.rs::resolved", "src/recyclarr/include.rs::read", "tests/synced.rs::every_preset_is_answered_as_recyclarr_synced_its_include"] },
+  { id = "ARCH-R988", state = "partial", evidence = ["tests/conformance.rs::every_case_the_manifest_declares_passes_the_judge_the_core_reads_recordings_with", "tests/conformance.rs::the_adapter_says_it_speaks_each_contract_exactly_as_the_manifest_names_it"] },
   { id = "F14-R15", state = "partial", evidence = ["Cargo.toml::lemonfiber-adapter-kit", "Dockerfile", ".github/workflows/release.yml::adapter-release.yml"] },
 ]
