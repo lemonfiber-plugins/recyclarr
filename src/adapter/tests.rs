@@ -59,7 +59,7 @@ async fn answered(
 fn it_says_it_speaks_quality_sync_for_the_recyclarr_its_recordings_were_taken_from() {
     let about = about();
 
-    assert_eq!(about.speaks, vec!["quality.sync@1".to_owned()]);
+    assert_eq!(about.speaks, vec!["quality.sync@1.1".to_owned()]);
     assert_eq!(about.upstream, UPSTREAM);
     assert_eq!(
         about.releases.first().map(|one| one.version.as_str()),

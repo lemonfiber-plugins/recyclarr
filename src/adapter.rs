@@ -17,13 +17,17 @@ pub const UPSTREAM: &str = "Recyclarr";
 
 include!(concat!(env!("OUT_DIR"), "/fronted.rs"));
 
+/// The minor of `quality.sync` it answers up to: the one `intended` is declared from.
+pub const SYNC_MINOR: u32 = 1;
+
 /// What this adapter says it is: the contract it speaks and the release it supports.
 #[must_use]
 pub fn about() -> About {
     About {
-        speaks: vec![lemonfiber_contract::spoken(
+        speaks: vec![lemonfiber_contract::spoken_at(
             quality::sync::CAPABILITY,
             quality::sync::MAJOR,
+            SYNC_MINOR,
         )],
         upstream: UPSTREAM.to_owned(),
         releases: vec![Release {
