@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
+use lemonfiber_adapter_kit::testing::unborne;
 use lemonfiber_contract::adapter::{about_path, ready_path, About};
 use serde_json::json;
 use tower::ServiceExt as _;
@@ -68,6 +69,17 @@ fn it_says_it_speaks_quality_sync_for_the_recyclarr_its_recordings_were_taken_fr
     assert_eq!(
         about.releases.first().map(|one| one.digest.as_str()),
         Some(DIGEST)
+    );
+}
+
+#[tokio::test]
+async fn it_answers_every_operation_it_says_it_offers_and_no_other() {
+    let directory = Directory::new("offers");
+    let recyclarr = Arc::new(Recyclarr::at(&directory.0));
+
+    assert_eq!(
+        unborne(&kit(a_key(), recyclarr), &[]).await,
+        Vec::<String>::new()
     );
 }
 
