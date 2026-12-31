@@ -620,7 +620,12 @@ async fn intended_is_refused_where_recyclarr_reads_what_the_answer_would_leave_o
 
     assert_eq!(
         refusal(&other_config).await,
-        "a file in configs configures Recyclarr beside recyclarr.yml"
+        "Recyclarr reads 1 YAML file in configs beside recyclarr.yml: move it out of that directory"
+    );
+    put(&other_config, "configs/another.yml", "radarr: {}\n");
+    assert_eq!(
+        refusal(&other_config).await,
+        "Recyclarr reads 2 YAML files in configs beside recyclarr.yml: move them out of that directory"
     );
     assert_eq!(
         refusal(&providers).await,

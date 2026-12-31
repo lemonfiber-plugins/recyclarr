@@ -154,9 +154,9 @@ impl Recyclarr {
     /// What `file` holds, or none where it is not there.
     async fn read(&self, file: &'static str) -> Result<Option<String>, Failure> {
         Shared::at(&self.directory)
-            .read(&SharedName::new(file).map_err(unshared)?)
+            .read(&SharedName::new(file).map_err(unshared(file))?)
             .await
-            .map_err(unshared)?
+            .map_err(unshared(file))?
             .map(|bytes| {
                 String::from_utf8(bytes)
                     .map_err(|_| refused_saying(&[Part::Own(file), Part::Own(" is not text")]))
@@ -165,15 +165,15 @@ impl Recyclarr {
     }
 
     /// Write `contents` to `file` with `mode`, in one step.
-    async fn put(&self, file: &str, contents: String, mode: u32) -> Result<(), Failure> {
+    async fn put(&self, file: &'static str, contents: String, mode: u32) -> Result<(), Failure> {
         Shared::at(&self.directory)
             .write(
-                &SharedName::new(file).map_err(unshared)?,
+                &SharedName::new(file).map_err(unshared(file))?,
                 contents.into_bytes(),
                 mode,
             )
             .await
-            .map_err(unshared)
+            .map_err(unshared(file))
     }
 
     /// What `recyclarr.yml` holds: the shipped file where there is none.
@@ -378,19 +378,28 @@ impl Recyclarr {
             ]));
         }
         let configs = Shared::at(&self.directory)
-            .beneath(SharedName::new(CONFIGS).map_err(unshared)?)
+            .beneath(SharedName::new(CONFIGS).map_err(unshared(CONFIGS))?)
             .names()
             .await
-            .map_err(unshared)?;
-        if configs.iter().any(|name| extended(name, &["yml", "yaml"])) {
-            return Err(refused_saying(&[
-                Part::Own("a file in "),
-                Part::Own(CONFIGS),
-                Part::Own(" configures Recyclarr beside "),
-                Part::Own(CONFIGURATION),
-            ]));
-        }
-        Ok(())
+            .map_err(unshared(CONFIGS))?;
+        let beside = configs
+            .iter()
+            .filter(|name| extended(name, &["yml", "yaml"]))
+            .count();
+        let (files, move_out) = match beside {
+            0 => return Ok(()),
+            1 => (" YAML file in ", ": move it out of that directory"),
+            _ => (" YAML files in ", ": move them out of that directory"),
+        };
+        Err(refused_saying(&[
+            Part::Own("Recyclarr reads "),
+            Part::Number(u64::try_from(beside).unwrap_or_default()),
+            Part::Own(files),
+            Part::Own(CONFIGS),
+            Part::Own(" beside "),
+            Part::Own(CONFIGURATION),
+            Part::Own(move_out),
+        ]))
     }
 
     /// When Recyclarr last synced the quality profiles of the curator at `base_url`, or none
@@ -401,11 +410,11 @@ impl Recyclarr {
             Shared::at(&self.directory),
             [STATE, section(which), name.as_str()],
         )
-        .map_err(unshared)?;
+        .map_err(unshared(STATE))?;
         let modified = state
-            .modified(&SharedName::new(PROFILES_SYNCED).map_err(unshared)?)
+            .modified(&SharedName::new(PROFILES_SYNCED).map_err(unshared(PROFILES_SYNCED))?)
             .await
-            .map_err(unshared)?;
+            .map_err(unshared(PROFILES_SYNCED))?;
         Ok(modified
             .and_then(|seconds| u64::try_from(seconds).ok())
             .map(Instant::from_seconds))
@@ -452,10 +461,10 @@ impl Syncing for Recyclarr {
             ])
         };
         let text = Shared::at(&self.directory)
-            .beneath(SharedName::new(INCLUDES).map_err(unshared)?)
-            .read(&SharedName::new(file).map_err(unshared)?)
+            .beneath(SharedName::new(INCLUDES).map_err(unshared(INCLUDES))?)
+            .read(&SharedName::new(file).map_err(unshared(file))?)
             .await
-            .map_err(unshared)?
+            .map_err(unshared(file))?
             .ok_or_else(|| not(" is not there"))?;
         let text = String::from_utf8(text).map_err(|_| not(" is not text"))?;
         let include = include::read(&text).map_err(|unread| {
@@ -707,15 +716,15 @@ impl std::fmt::Display for Unread {
     }
 }
 
-/// A file in Recyclarr's configuration directory that could not be reached: a link or
+/// `file` in Recyclarr's configuration directory, which could not be reached: a link or
 /// a file that is not plain is refused by name, and a directory that is not there to
 /// read or write leaves Recyclarr unavailable.
-fn unshared(why: Unshared) -> Failure {
-    match why {
+fn unshared(file: &'static str) -> impl Fn(Unshared) -> Failure {
+    move |why| match why {
         Unshared::Failed(..) => Failure::Unavailable {
             service: SERVICE.to_owned(),
         },
-        refusal => refused_saying(&[Part::Unshared(&refusal)]),
+        why => refused_saying(&[Part::Unshared(file, &why)]),
     }
 }
 
