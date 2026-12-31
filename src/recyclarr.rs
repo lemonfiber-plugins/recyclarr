@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use lemonfiber_adapter_kit::guarding::own;
+use lemonfiber_adapter_kit::guarding::{sentence, Part};
 use lemonfiber_adapter_kit::shared::{Shared, SharedName, Unshared};
 use lemonfiber_ports::media::preset::Preset;
 use lemonfiber_ports::media::Kind;
@@ -33,19 +33,6 @@ use sha2::{Digest as _, Sha256};
 
 use self::catalogue::{resolved, Guide};
 use self::guidance::{guidance, names, pointed, rewrite, section, INCLUDES};
-
-/// `$what` said of `$file`, named where it is one of these, as one fixed sentence.
-macro_rules! of_file {
-    ($file:expr, $what:literal) => {
-        match $file {
-            "recyclarr.yml" => concat!("recyclarr.yml", $what),
-            "secrets.yml" => concat!("secrets.yml", $what),
-            "settings.yml" => concat!("settings.yml", $what),
-            "lemonfiber-presets.json" => concat!("lemonfiber-presets.json", $what),
-            _ => concat!("a file in Recyclarr's directory", $what),
-        }
-    };
-}
 
 /// What a failure names Recyclarr as.
 const SERVICE: &str = "Recyclarr";
@@ -165,13 +152,14 @@ impl Recyclarr {
     }
 
     /// What `file` holds, or none where it is not there.
-    async fn read(&self, file: &str) -> Result<Option<String>, Failure> {
+    async fn read(&self, file: &'static str) -> Result<Option<String>, Failure> {
         Shared::at(&self.directory)
             .read(&SharedName::new(file).map_err(unshared)?)
             .await
             .map_err(unshared)?
             .map(|bytes| {
-                String::from_utf8(bytes).map_err(|_| refused(of_file!(file, " is not text")))
+                String::from_utf8(bytes)
+                    .map_err(|_| refused_saying(&[Part::Own(file), Part::Own(" is not text")]))
             })
             .transpose()
     }
@@ -384,7 +372,10 @@ impl Recyclarr {
             .lines()
             .any(|line| line.trim_start().starts_with(PROVIDERS))
         {
-            return Err(refused("settings.yml adds guides beside the official ones"));
+            return Err(refused_saying(&[
+                Part::Own(SETTINGS),
+                Part::Own(" adds guides beside the official ones"),
+            ]));
         }
         let configs = Shared::at(&self.directory)
             .beneath(SharedName::new(CONFIGS).map_err(unshared)?)
@@ -392,9 +383,12 @@ impl Recyclarr {
             .await
             .map_err(unshared)?;
         if configs.iter().any(|name| extended(name, &["yml", "yaml"])) {
-            return Err(refused(
-                "a file in configs configures Recyclarr beside recyclarr.yml",
-            ));
+            return Err(refused_saying(&[
+                Part::Own("a file in "),
+                Part::Own(CONFIGS),
+                Part::Own(" configures Recyclarr beside "),
+                Part::Own(CONFIGURATION),
+            ]));
         }
         Ok(())
     }
@@ -448,17 +442,32 @@ impl Syncing for Recyclarr {
         self.configuration().await?;
         self.alone().await?;
         let base_url = address(&profiled.host, profiled.port)?;
-        let (directory, file) = (INCLUDES, guidance(profiled.which, profiled.preset).file());
+        let file = guidance(profiled.which, profiled.preset).file();
+        let not = |why| {
+            refused_saying(&[
+                Part::Own(INCLUDES),
+                Part::Own("/"),
+                Part::Own(file),
+                Part::Own(why),
+            ])
+        };
         let text = Shared::at(&self.directory)
-            .beneath(SharedName::new(directory).map_err(unshared)?)
+            .beneath(SharedName::new(INCLUDES).map_err(unshared)?)
             .read(&SharedName::new(file).map_err(unshared)?)
             .await
             .map_err(unshared)?
-            .ok_or_else(|| refused("the include of this preset is not there"))?;
-        let text = String::from_utf8(text)
-            .map_err(|_| refused("the include of this preset is not text"))?;
-        let include = include::read(&text).map_err(|_| {
-            refused("the include of this preset holds what the adapter does not read")
+            .ok_or_else(|| not(" is not there"))?;
+        let text = String::from_utf8(text).map_err(|_| not(" is not text"))?;
+        let include = include::read(&text).map_err(|unread| {
+            refused_saying(&[
+                Part::Own(INCLUDES),
+                Part::Own("/"),
+                Part::Own(file),
+                Part::Own(", line "),
+                Part::Number(unread.line),
+                Part::Own(": "),
+                Part::Own(unread.why),
+            ])
         })?;
         let ran = self.ran(profiled.which, &base_url).await?;
         Ok(
@@ -502,9 +511,12 @@ fn over(
         Held::Theirs(on_disk) => on_disk,
     };
     if on_disk.len() > LARGEST_EDIT {
-        return Err(refused(
-            "recyclarr.yml is larger than the 65536 bytes an edit carries",
-        ));
+        return Err(refused_saying(&[
+            Part::Own(CONFIGURATION),
+            Part::Own(" is larger than the "),
+            Part::Number(u64::try_from(LARGEST_EDIT).unwrap_or_default()),
+            Part::Own(" bytes an edit carries"),
+        ]));
     }
     let base = put_back(presets, profiled.which);
     let (preset, _, _) = rewritten(&base, profiled)?;
@@ -557,7 +569,12 @@ fn address(host: &str, port: u16) -> Result<String, Failure> {
     if plain {
         Ok(format!("http://{host}:{port}"))
     } else {
-        Err(refused("a curator's host and port are not an address"))
+        Err(refused_saying(&[
+            Part::Asked(host),
+            Part::Own(" on port "),
+            Part::Number(u64::from(port)),
+            Part::Own(" is not a curator's address"),
+        ]))
     }
 }
 
@@ -626,14 +643,22 @@ fn core_wrote(held: &str) -> bool {
 
 /// The refusal of a configuration someone changed by hand.
 fn customised() -> Failure {
-    refused("recyclarr.yml was changed by hand, so it is left as it is")
+    refused_saying(&[
+        Part::Own(CONFIGURATION),
+        Part::Own(" was changed by hand, so it is left as it is"),
+    ])
 }
 
-/// A refusal for `why`, a sentence of the adapter's own.
+/// A refusal for `why`, a sentence written into the adapter.
 fn refused(why: &'static str) -> Failure {
+    refused_saying(&[Part::Own(why)])
+}
+
+/// A refusal for the sentence `parts` make together.
+fn refused_saying(parts: &[Part<'_>]) -> Failure {
     Failure::Refused {
         service: SERVICE.to_owned(),
-        detail: own(why),
+        detail: sentence(parts),
     }
 }
 
@@ -690,12 +715,7 @@ fn unshared(why: Unshared) -> Failure {
         Unshared::Failed(..) => Failure::Unavailable {
             service: SERVICE.to_owned(),
         },
-        Unshared::Large(file) => {
-            refused(of_file!(file.as_str(), " is larger than the adapter reads"))
-        }
-        Unshared::Linked(file) | Unshared::Named(file) => {
-            refused(of_file!(file.as_str(), " is a link or not a plain file"))
-        }
+        refusal => refused_saying(&[Part::Unshared(&refusal)]),
     }
 }
 

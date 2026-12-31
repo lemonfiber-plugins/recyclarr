@@ -1,4 +1,4 @@
-use super::{read, Added, Include};
+use super::{read, Added, Include, Unread};
 
 fn group(trash_id: &str, select: &[&str], exclude: &[&str]) -> Added {
     Added {
@@ -117,63 +117,78 @@ fn an_empty_include_asks_for_nothing() {
 }
 
 #[test]
-fn anything_the_reading_does_not_follow_is_refused_by_name() {
+fn anything_the_reading_does_not_follow_is_refused_by_its_line() {
     let refused = [
         (
             "custom_formats:\n  - trash_ids:\n      - a\n",
-            "custom_formats is not read",
+            1,
+            "this key is not read",
         ),
-        ("- a\n", "an include that is not a map is not read"),
+        ("- a\n", 1, "an include that is not a map is not read"),
         (
             "quality_profiles:\n  - trash_id: a\n    score_set: x\n",
-            "a quality profile's score_set is not read",
+            3,
+            "this key is not read",
         ),
         (
             "quality_profiles:\n  - name: mine\n",
-            "a quality profile's name is not read",
+            2,
+            "this key is not read",
         ),
         (
             "quality_profiles:\n  - reset_unmatched_scores:\n      enabled: true\n",
+            1,
             "a quality profile without a trash_id is not read",
         ),
         (
             "custom_format_groups:\n  add:\n    - trash_id: a\n      select_all: true\n",
-            "a custom format group's select_all is not read",
+            4,
+            "this key is not read",
         ),
         (
             "custom_format_groups:\n  add:\n    - select: []\n",
-            "\"[]\" is not read",
+            3,
+            "this value is not read",
         ),
         (
             "custom_format_groups:\n  add:\n    - exclude:\n",
+            2,
             "a custom format group without a trash_id is not read",
         ),
         (
             "custom_format_groups:\n  replace: true\n",
-            "custom_format_groups' replace is not read",
+            2,
+            "this key is not read",
         ),
-        ("quality_profiles: x\n", "quality_profiles is not a list"),
+        ("quality_profiles: x\n", 1, "quality_profiles is not a list"),
         (
             "custom_format_groups:\n  - a\n",
+            1,
             "custom_format_groups is not a map",
         ),
         (
             "quality_profiles:\n  - a\n",
+            1,
             "a quality profile is not a map",
         ),
         (
             "quality_profiles:\n  - trash_id:\n      x: y\n",
+            2,
             "trash_id is not a plain value",
         ),
-        ("custom_format_groups:\n  skip: x\n", "skip is not a list"),
-        ("  indented: x\nflat: y\n", "\"indented: x\" is not read"),
-        ("flat: y\n    deeper: z\n", "\"deeper: z\" is not read"),
-        ("just words\n", "\"just words\" is not read"),
-        ("key: &anchor x\n", "\"&anchor x\" is not read"),
-        ("key: !secret x\n", "\"!secret x\" is not read"),
+        (
+            "custom_format_groups:\n  skip: x\n",
+            2,
+            "skip is not a list of plain values",
+        ),
+        ("  indented: x\nflat: y\n", 1, "this line is not read"),
+        ("flat: y\n    deeper: z\n", 2, "this line is not read"),
+        ("just words\n", 1, "this line is not read"),
+        ("key: &anchor x\n", 1, "this value is not read"),
+        ("key: !secret x\n", 1, "this value is not read"),
     ];
 
-    for (text, why) in refused {
-        assert_eq!(read(text), Err(why.to_owned()), "{text}");
+    for (text, line, why) in refused {
+        assert_eq!(read(text), Err(Unread { line, why }), "{text}");
     }
 }
