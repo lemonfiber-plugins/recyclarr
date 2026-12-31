@@ -1,6 +1,7 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
+use lemonfiber_adapter_kit::shared::Unshared;
 use lemonfiber_ports::media::preset::Preset;
 use lemonfiber_ports::media::Kind;
 use lemonfiber_ports::service::{
@@ -620,7 +621,7 @@ async fn intended_is_refused_where_recyclarr_reads_what_the_answer_would_leave_o
 
     assert_eq!(
         refusal(&other_config).await,
-        "configs/mine.yaml configures Recyclarr beside recyclarr.yml"
+        "a file in configs configures Recyclarr beside recyclarr.yml"
     );
     assert_eq!(
         refusal(&providers).await,
@@ -628,15 +629,15 @@ async fn intended_is_refused_where_recyclarr_reads_what_the_answer_would_leave_o
     );
     assert_eq!(
         refusal(&edited_include).await,
-        "includes/sonarr-web-1080p.yml: custom_formats is not read"
+        "the include of this preset holds what the adapter does not read"
     );
     assert_eq!(
         refusal(&no_include).await,
-        "includes/sonarr-web-1080p.yml is not there"
+        "the include of this preset is not there"
     );
     assert_eq!(
         refusal(&binary_include).await,
-        "includes/sonarr-web-1080p.yml is not text"
+        "the include of this preset is not text"
     );
     assert_eq!(
         refusal(&by_hand).await,
@@ -716,5 +717,22 @@ async fn guides_holding_more_directories_than_are_walked_are_answered_unreadable
     assert_eq!(
         read.err().map(|why| why.to_string()),
         Some("docs/json/sonarr/cf holds more than 1 directories".to_owned())
+    );
+}
+
+#[test]
+fn a_file_that_cannot_be_used_is_named_where_the_adapter_knows_it() {
+    let said = |why| match super::unshared(why) {
+        Failure::Refused { detail, .. } => detail,
+        other => format!("{other:?}"),
+    };
+
+    assert_eq!(
+        said(Unshared::Large(CONFIGURATION.to_owned())),
+        format!("{CONFIGURATION} is larger than the adapter reads")
+    );
+    assert_eq!(
+        said(Unshared::Linked("elsewhere".to_owned())),
+        "a file in Recyclarr's directory is a link or not a plain file"
     );
 }
